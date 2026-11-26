@@ -10,41 +10,89 @@ client = Groq(
 )
 
 
-def summarize_and_extract(document):
+def summarize_and_extract(document, question=None, history=None):
 
-    response = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
-        messages=[
-            {
-                "role": "system",
-                "content": "Summarize the document in 2-3 sentences."
-            },
-            {
-                "role": "user",
-                "content": document
-            }
-        ],
-        temperature=0.3,
-        max_tokens=200
+    if history is None:
+        history = []
+
+    if question is None:
+        question = (
+            "Summarize this document and extract the main keywords."
+        )
+
+    messages = [
+        {
+            "role": "system",
+            "content": """
+You are a document analysis assistant.
+
+Analyze the document based on what the user asks.
+
+You can:
+
+- Summarize documents
+- Extract important keywords
+- Explain sections
+- Answer questions about the document
+- Find important information
+- Compare information within the document
+
+Use the conversation history when the user asks a follow-up
+question about the document.
+
+Do not invent information that is not present in the document.
+
+Give clear and useful answers.
+"""
+        }
+    ]
+
+    # Add previous conversation
+    messages.extend(history)
+
+    # Add document and current request
+    messages.append(
+        {
+            "role": "user",
+            "content": f"""
+User request:
+
+{question}
+
+
+Document:
+
+{document}
+"""
+        }
     )
 
-    summary = response.choices[0].message.content
+    response = client.chat.completions.create(
+        model="openai/gpt-oss-20b",
+        messages=messages,
+        temperature=0.3,
+        max_tokens=1200
+    )
 
+    answer = response.choices[0].message.content
+
+    # Simple keyword extraction
     words = re.findall(
-        r'\b[a-zA-Z]{4,}\b',
+        r"\b[a-zA-Z]{4,}\b",
         document.lower()
     )
 
     keywords = []
 
-    for w in words:
-        if w not in keywords:
-            keywords.append(w)
+    for word in words:
+
+        if word not in keywords:
+            keywords.append(word)
 
         if len(keywords) == 5:
             break
 
     return {
-        "document": summary,
+        "answer": answer,
         "keywords": keywords
     }
